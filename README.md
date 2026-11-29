@@ -1,4 +1,4 @@
-# 💧 Water Rationing Scheduler – Nairobi Estate
+#  Water Rationing Scheduler – Nairobi Estate
 
 ### A Prolog-Based Knowledge Representation and Reasoning System
 
