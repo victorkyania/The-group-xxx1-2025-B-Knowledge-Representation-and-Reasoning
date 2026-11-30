@@ -5,6 +5,12 @@
 **Unit:** Knowledge Representation and Reasoning  
 **Academic Year:** 2025  
 **Group:** The-group-xxx1-2025-B  
+## Group members  :   
+                    Victor Kyania — C026-01-0921/2025
+                    Mathew Kibet Mutai — C026-01-0961/2025
+                    Namvula Hamisi — C026-01-0941/2025
+                    Roy Waititu — C026-01-0931/2025
+                 
 **Programming Language:** Prolog  
 **Prolog Environment:** SWI-Prolog  
 **Project Type:** Constraint-Based Knowledge Representation and Reasoning
