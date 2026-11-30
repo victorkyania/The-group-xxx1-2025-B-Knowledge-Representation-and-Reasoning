@@ -96,3 +96,49 @@ term_for_day(D, Z-Flags, Dm*F) :-
 
 sum_terms([], 0).
 sum_terms([T|Ts], T + S) :- sum_terms(Ts, S).
+
+% C4: zones on a shared pipeline are never served on the same day
+c4_shared_main(Table) :-
+    findall(A-B, shared_main(A, B), Pairs),
+    maplist(no_clash(Table), Pairs).
+
+no_clash(Table, A-B) :-
+    member(A-FA, Table), member(B-FB, Table),
+    maplist(at_most_one, FA, FB).
+
+at_most_one(X, Y) :- X + Y #=< 1.
+
+/* ---------- PART 4: REASONING (search for a schedule) ---------- */
+
+% build the day-by-day table for all zones
+make_table(Table) :-
+    findall(Z, zone(Z,_,_), Zones),
+    maplist(zone_flags, Zones, Table).
+
+zone_flags(Z, Z-Flags) :-
+    length(Flags, 7),
+    Flags ins 0..1.
+
+% schedule_at(+Level, -Schedule): Schedule = [Zone-[SupplyDays]]
+schedule_at(Level, Schedule) :-
+    make_table(Table),
+    maplist(zone_rules(Level), Table),
+    c3_capacity(Table),
+    c4_shared_main(Table),
+    pairs_values(Table, FlagLists),
+    append(FlagLists, AllVars),
+    labeling([ff], AllVars),
+    findall(Z-Days,
+        ( member(Z-Fl, Table),
+          findall(D, ( nth1(D, Fl, 1) ), Days) ),
+        Schedule).
+
+zone_rules(Level, Z-Flags) :-
+    c1_min_days(Level, Z, Flags),
+    c2_no_long_dry_spell(Level, Flags).
+
+% solve(-Level, -Schedule): try level 0, relax one level at a time
+solve(Level, Schedule) :-
+    between(0, 2, Level),
+    schedule_at(Level, Schedule),
+    !.
