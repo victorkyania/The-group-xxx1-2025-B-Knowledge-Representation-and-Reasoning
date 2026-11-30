@@ -3,7 +3,9 @@
 ### A Prolog Constraint-Solving Version (CLP(FD)) with Explanations
 
 **Unit:** Knowledge Representation and Reasoning
+
 **Language:** Prolog (SWI-Prolog)
+
 **Main file:** `water_rationing.pl`
 
 ---
@@ -82,7 +84,7 @@ day(1). day(2). day(3). day(4). day(5). day(6). day(7).
 
 ---
 
-## 4. New Concepts Explained (for Prolog Beginners)
+## 4. Concepts Explained
 
 Each concept below says **what it is**, **why it is used here**, and
 **where it appears in the code**.
