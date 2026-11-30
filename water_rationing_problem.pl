@@ -142,3 +142,79 @@ solve(Level, Schedule) :-
     between(0, 2, Level),
     schedule_at(Level, Schedule),
     !.
+/* ---------- PART 5: EXPLANATION AND REPORTING ---------- */
+
+level_name(0, 'normal rationing').
+level_name(1, 'shortage').
+level_name(2, 'severe shortage').
+
+report :-
+    supply(S),
+    format("~nDaily supply: ~w cubic metres~n", [S]),
+    (   solve(Level, Sched)
+    ->  level_name(Level, Name),
+        format("Schedule found at level ~w (~w)~n~n", [Level, Name]),
+        print_schedule(Sched),
+        print_daily_use(Sched),
+        explain_all(Level, Sched)
+    ;   format("No feasible schedule even at level 2.~n"),
+        format("Request extra supply or use bowsers.~n")
+    ).
+
+print_schedule(Sched) :-
+    forall(member(Z-Days, Sched),
+        ( zone(Z, T, _),
+          format("  ~w~t~14|~w~t~28|days ~w~n", [Z, T, Days]) )).
+
+print_daily_use(Sched) :-
+    format("~nWater used per day:~n"),
+    forall(day(D),
+        ( findall(Dm, ( member(Z-Ds, Sched), memberchk(D, Ds), zone(Z,_,Dm) ), L),
+          sum_list(L, Tot),
+          supply(Cap),
+          format("  Day ~w: ~w of ~w~n", [D, Tot, Cap]) )).
+
+% explain(+Level, +Zone-Days): WHY the zone got these days
+explain_all(Level, Sched) :-
+    format("~nWhy each zone got its days:~n"),
+    forall(member(Z-Days, Sched), explain(Level, Z, Days)).
+
+explain(Level, Z, Days) :-
+    zone(Z, Type, Demand),
+    min_days(Level, Type, Min),
+    length(Days, N),
+    format("  ~w is a ~w zone: level ~w requires >= ~w days, given ~w.~n",
+           [Z, Type, Level, Min, N]),
+    (   Type == hospital
+    ->  format("    Hospitals are never reduced.~n")
+    ;   true ),
+    (   same_main(Z, Other)
+    ->  format("    Shares a pipeline with ~w, so their days never overlap.~n", [Other])
+    ;   true ),
+    format("    Demand ~w m3 per supply day.~n", [Demand]).
+
+% what changed when supply dropped
+why_changed :-
+    supply(S),
+    format("Supply = ~w. Checking each level:~n", [S]),
+    forall(between(0, 2, L),
+        (   schedule_at(L, _)
+        ->  format("  Level ~w: schedule exists~n", [L])
+        ;   format("  Level ~w: NO schedule (rules too strict for this supply)~n", [L]) )).
+
+% run a scenario with a different supply
+scenario(S) :-
+    retractall(supply(_)),
+    assertz(supply(S)),
+    report.
+
+/* ---------- HOW TO RUN ----------
+   $ swipl water_rationing.pl
+   ?- scenario(1000).    % normal      -> level 0
+   ?- scenario(900).     % shortage    -> level 1
+   ?- scenario(800).     % severe      -> level 2
+   ?- scenario(700).     % failure     -> no schedule
+   ?- why_changed.       % which levels are feasible at current supply
+   Rule check: edit a zone/3 fact (change demand) or add a zone and
+   a new schedule is produced without touching any rule.
+*/
