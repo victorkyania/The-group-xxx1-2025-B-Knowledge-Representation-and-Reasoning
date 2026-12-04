@@ -1,6 +1,6 @@
-#  Water Rationing Scheduler – Nairobi Estate
+# Water Rationing Scheduler – Nairobi Estate
 
-### A Prolog-Based Knowledge Representation and Reasoning System
+### A Prolog Constraint-Solving Version (CLP(FD)) with Explanations
 
 **Unit:** Knowledge Representation and Reasoning  
 **Academic Year:** 2025  
@@ -15,830 +15,582 @@
 **Prolog Environment:** SWI-Prolog  
 **Project Type:** Constraint-Based Knowledge Representation and Reasoning
 
----
+**Language:** Prolog (SWI-Prolog)
 
-## 1. Project Overview
-
-Water scarcity is a significant challenge affecting households, businesses and essential public services in Nairobi and other parts of Kenya.
-
-Due to limited water supply, water utilities sometimes introduce rationing schedules to distribute available water among different residential and public-service zones.
-
-However, creating a fair rationing schedule is challenging because different zones have different water requirements and priorities.
-
-This project presents a **Prolog-based Water Rationing Scheduler** that applies Knowledge Representation and Reasoning techniques to model water distribution across six zones in a Nairobi estate.
-
-The system represents information about water zones, daily demand, priority users, shared pipelines and available water capacity using logical facts and rules.
-
-It applies predefined constraints to determine whether a proposed water allocation satisfies the established rationing requirements.
-
-The system also models different rationing levels to demonstrate how water allocation requirements change when the available supply decreases.
-
-The main objective is to demonstrate how artificial intelligence and logical reasoning can support fair, consistent and explainable water distribution decisions.
+**Main file:** `water_rationing.pl`
 
 ---
 
-## 2. Problem Statement
+## 1. What This Version Adds
 
-Piped water supply in Nairobi does not always meet the demand of all consumers. Consequently, water must sometimes be rationed among different zones.
+The original version of this project is a **checker**. You hand it a proposed
+allocation ("Embakasi gets 3 days") and it answers `true` or `false`. It never
+produces a schedule itself, and the README says so under _Limitations_:
 
-The allocation process must consider several conditions:
+> The current implementation defines individual constraints but does not yet
+> integrate them into a complete automatic weekly schedule generator.
 
-1. Hospitals require a continuous water supply because of patient care, sanitation and infection prevention.
-2. Schools require sufficient water for sanitation and normal learning activities.
-3. Residential zones require fair access to available water.
-4. The total daily water allocation must not exceed the available supply.
-5. Zones sharing the same pipeline cannot receive water simultaneously.
-6. No school or residential zone should experience three consecutive days without water.
+This version is the **generator** that closes that gap. You give it the estate
+and the water supply, and it **builds a complete 7-day schedule**, relaxes the
+rules automatically if the supply is too low, and **explains** its result.
 
-Manually creating a schedule that satisfies all these conditions can be difficult and time-consuming.
+|                          | Original (checker)                                              | This version (generator)       |
+| ------------------------ | --------------------------------------------------------------- | ------------------------------ |
+| Question it answers      | "Is this allocation valid?"                                     | "What allocation is valid?"    |
+| Output                   | `true` / `false`                                                | A full weekly timetable        |
+| Zone data                | `zone/1`, `hospital/1`, `school/1`, `residential/1`, `demand/2` | One fact: `zone/3`             |
+| Constraints              | Checked one at a time by hand                                   | All solved together by CLP(FD) |
+| "No long dry spell" rule | Written in logic (Rule 7), not implemented                      | Implemented (constraint C2)    |
+| Shortage levels          | Chosen manually                                                 | Tried automatically, 0 → 1 → 2 |
+| Explanations             | Reading the rules yourself                                      | Printed by `report/0`          |
+| Changing the supply      | Edit the file                                                   | `scenario(900).`               |
 
-This project applies Knowledge Representation and Reasoning to represent these conditions formally and establish a rule-based approach to water allocation.
+**What stays the same.** The ideas come from the original design: the three
+rationing levels, the minimum-days table, hospitals always served, and the
+shared-pipeline rule. This version builds on them rather than replacing them.
 
----
-
-## 3. Project Objectives
-
-The main objectives are:
-
-- To represent water rationing knowledge using predicate calculus.
-- To define logical facts and rules using Prolog.
-- To classify water zones into hospitals, schools and residential areas.
-- To establish minimum weekly water supply requirements.
-- To protect hospitals by ensuring they receive water every day.
-- To enforce daily water capacity restrictions.
-- To prevent simultaneous water allocation to zones sharing pipelines.
-- To promote fairness by limiting consecutive days without water.
-- To demonstrate how rationing rules change under different shortage conditions.
-- To provide explainable reasoning through logical queries and results.
-
----
-
-## 4. Scope and Assumptions
-
-The project operates under the following assumptions:
-
-1. The estate consists of six water distribution zones.
-2. Each zone has a predefined daily water demand.
-3. Every zone belongs to one category: hospital, school or residential.
-4. The water supply is distributed over a seven-day weekly cycle.
-5. The utility provides a predefined daily water capacity.
-6. Some zones share the same distribution pipeline.
-7. The numerical values used in the implementation are illustrative and can be replaced with actual utility data.
-8. Water pressure, leakage, underground storage, borehole supply and water bowser distribution are outside the current implementation scope.
+> **Note on the data.** The two versions use different illustrative zones and
+> demands. This version has six zones, one hospital, two schools and three
+> residential zones, with `embakasi` and `kibra` sharing a pipeline.
+> The numbers are made up for demonstration and can be replaced with real
+> utility data.
 
 ---
 
-# 5. Knowledge Representation
+## 2. Quick Start
 
-Knowledge Representation is the process of organizing information about a particular problem in a form that a computer system can understand and reason with.
-
-In this project, knowledge is represented using predicates, facts, logical relationships and constraints.
-
-### 5.1 Definition of Predicates
-
-The following predicates are used to represent the knowledge in the water rationing system.
-
-| Predicate | Meaning |
-|---|---|
-| Zone(x) | x is a water zone. |
-| Hospital(x) | x is a hospital zone. |
-| School(x) | x is a school zone. |
-| Residential(x) | x is a residential zone. |
-| Demand(x,q) | Zone x requires q cubic metres of water daily. |
-| Served(x,d) | Zone x receives water on day d. |
-| Pipeline(x,y) | Zones x and y share a pipeline. |
-| Capacity(d,c) | Available water capacity on day d is c. |
-| SupplyDays(x,n) | Zone x receives water for n days per week. |
-
-### 5.2 Logical Operators
-
-The following logical operators are used in predicate calculus.
-
-| Symbol | Meaning |
-|---|---|
-| ∀ | For all |
-| ∃ | There exists |
-| ∧ | AND |
-| ∨ | OR |
-| → | Implies |
-| ¬ | NOT |
-
----
-
-# 6. Predicate Calculus Rules
-
-The following logical expressions represent the constraints governing water distribution.
-
-### Rule 1: Every estate zone is a water zone.
-
-For all x:
-
-EstateZone(x) → Zone(x)
-
-**Meaning:** Every zone belonging to the estate is recognized as a water zone.
-
-### Rule 2: Hospitals receive water every day.
-
-For all x and d:
-
-Hospital(x) → Served(x,d)
-
-Where d belongs to Monday, Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday.
-
-**Meaning:** Every hospital zone must receive water on all seven days of the week.
-
-### Rule 3: Schools receive minimum supply days.
-
-Normal rationing:
-
-For all x: School(x) → SupplyDays(x,n) AND n >= 5
-
-Shortage:
-
-For all x: School(x) → SupplyDays(x,n) AND n >= 4
-
-Severe shortage:
-
-For all x: School(x) → SupplyDays(x,n) AND n >= 3
-
-**Meaning:** School zones receive at least five, four or three days of water depending on the rationing level.
-
-### Rule 4: Residential zones receive minimum supply days.
-
-Normal rationing:
-
-For all x: Residential(x) → SupplyDays(x,n) AND n >= 3
-
-Shortage:
-
-For all x: Residential(x) → SupplyDays(x,n) AND n >= 2
-
-Severe shortage:
-
-For all x: Residential(x) → SupplyDays(x,n) AND n >= 1
-
-**Meaning:** Residential zones are guaranteed minimum water supply days even during shortages.
-
-### Rule 5: Daily water demand must not exceed capacity.
-
-For all d:
-
-SUM of Demand(x) for all zones served on day d <= Capacity(d)
-
-**Meaning:** The total water allocated to all zones on any particular day must not exceed the available water capacity.
-
-### Rule 6: Zones sharing a pipeline cannot receive water simultaneously.
-
-For all x, y and d:
-
-Pipeline(x,y) → NOT (Served(x,d) AND Served(y,d))
-
-**Meaning:** If two zones share a pipeline, they cannot both receive water on the same day.
-
-### Rule 7: No school or residential zone should go three consecutive days without water.
-
-For all x and d:
-
-(School(x) OR Residential(x)) →
-
-(Served(x,d) OR Served(x,d+1) OR Served(x,d+2))
-
-**Meaning:** Every three consecutive days must contain at least one day of water supply for school and residential zones.
-
----
-
-# 7. Rationing Levels
-
-The system uses three rationing levels to represent different water supply conditions.
-
-| Rationing Level | Situation | Hospital | School | Residential |
-|---|---|---:|---:|---:|
-| Level 0 | Normal supply | 7 days | 5 days | 3 days |
-| Level 1 | Water shortage | 7 days | 4 days | 2 days |
-| Level 2 | Severe shortage | 7 days | 3 days | 1 day |
-
-### Explanation
-
-**Level 0 – Normal Rationing**
-
-When sufficient water is available, schools receive at least five days of supply while residential zones receive at least three days.
-
-**Level 1 – Shortage**
-
-When water availability decreases, school supply is reduced to four days and residential supply to two days.
-
-**Level 2 – Severe Shortage**
-
-During severe shortages, school supply is reduced to three days and residential supply to one day.
-
-Hospitals maintain their seven-day supply requirement at every rationing level.
-
-The system therefore gives priority to essential public services while adjusting the allocation requirements for other zones.
-
----
-
-# 8. Prolog Implementation
-
-Prolog is a declarative programming language commonly used in artificial intelligence and Knowledge Representation and Reasoning.
-
-Unlike procedural programming languages, Prolog represents knowledge through facts and rules and uses logical inference to answer queries.
-
-In this project:
-
-- Facts represent known information about the estate.
-- Rules represent the conditions governing water distribution.
-- Queries allow the system to reason about the available knowledge.
-- The Prolog inference mechanism determines whether a particular condition can be satisfied.
-
-### 8.1 Prolog Facts
-
-The following facts describe the six zones, their classifications, daily water demands, shared pipelines and available capacity.
-
-```prolog
-% =====================================
-% WATER RATIONING SYSTEM
-% =====================================
-
-% Zones in the estate
-
-zone(embakasi).
-zone(kibera).
-zone(upper_hill).
-zone(karen).
-zone(westlands).
-zone(roysambu).
-
-
-% Types of zones
-
-hospital(upper_hill).
-
-school(karen).
-
-residential(embakasi).
-residential(kibera).
-residential(westlands).
-residential(roysambu).
-
-
-% Daily water demand (cubic metres)
-
-demand(embakasi, 250).
-demand(kibera, 200).
-demand(upper_hill, 300).
-demand(karen, 150).
-demand(westlands, 180).
-demand(roysambu, 220).
-
-
-% Shared pipelines
-
-shared_pipeline(embakasi, kibera).
-shared_pipeline(karen, westlands).
-
-
-% Daily water capacity
-
-capacity(1000).
-```
-
-**Note:** The zone names, demand values and pipeline relationships are illustrative test data used to demonstrate the system. They should be replaced with actual project data where available.
-
-### 8.2 Prolog Rules
-
-**Rule 1: Identify the type of a zone.**
-
-```prolog
-zone_type(X, hospital) :-
-    hospital(X).
-
-zone_type(X, school) :-
-    school(X).
-
-zone_type(X, residential) :-
-    residential(X).
-```
-
-This rule identifies the classification of a particular zone.
-
-**Rule 2: Define minimum supply days.**
-
-```prolog
-% Normal rationing - Level 0
-
-minimum_days(hospital, 0, 7).
-minimum_days(school, 0, 5).
-minimum_days(residential, 0, 3).
-
-
-% Shortage - Level 1
-
-minimum_days(hospital, 1, 7).
-minimum_days(school, 1, 4).
-minimum_days(residential, 1, 2).
-
-
-% Severe shortage - Level 2
-
-minimum_days(hospital, 2, 7).
-minimum_days(school, 2, 3).
-minimum_days(residential, 2, 1).
-```
-
-This rule stores the minimum water supply requirements for each category of zone at different rationing levels.
-
-**Rule 3: Check minimum supply days.**
-
-```prolog
-enough_days(Zone, Days, Level) :-
-    zone_type(Zone, Type),
-    minimum_days(Type, Level, Minimum),
-    Days >= Minimum.
-```
-
-This rule checks whether a zone has received its required minimum number of supply days.
-
-**Rule 4: Check daily water capacity.**
-
-```prolog
-within_capacity(TotalDemand) :-
-    capacity(Maximum),
-    TotalDemand =< Maximum.
-```
-
-This rule ensures that the total water demand does not exceed the available capacity.
-
-**Rule 5: Check shared pipeline conflicts.**
-
-```prolog
-pipeline_conflict(X, Y) :-
-    shared_pipeline(X, Y).
-
-pipeline_conflict(X, Y) :-
-    shared_pipeline(Y, X).
-```
-
-This rule identifies zones that share the same water distribution pipeline.
-
-**Rule 6: Check whether two zones can receive water together.**
-
-```prolog
-can_supply_together(X, Y) :-
-    \+ pipeline_conflict(X, Y).
-```
-
-This rule succeeds when the two zones do not have a recorded shared-pipeline conflict.
-
----
-
-# 9. Example Trials and Expected Results
-
-The following trials demonstrate how the Prolog knowledge base answers queries and applies the water rationing rules.
-
-They can be executed in the SWI-Prolog environment after loading the program.
-
-### Trial 1: Identify a Hospital Zone
-
-**Query:**
-
-```prolog
-?- hospital(upper_hill).
-```
-
-**Expected Output:**
-
-```prolog
-true.
-```
-
-**Explanation:**
-
-The system confirms that Upper Hill is classified as a hospital zone.
-
-This demonstrates how Prolog uses stored facts to identify the category of a particular zone.
-
-### Trial 2: Identify a Residential Zone
-
-**Query:**
-
-```prolog
-?- residential(embakasi).
-```
-
-**Expected Output:**
-
-```prolog
-true.
-```
-
-**Explanation:**
-
-The system confirms that Embakasi is a residential zone.
-
-### Trial 3: Determine the Type of a Zone
-
-**Query:**
-
-```prolog
-?- zone_type(karen, Type).
-```
-
-**Expected Output:**
-
-```prolog
-Type = school.
-```
-
-**Explanation:**
-
-The system uses the zone classification rules to determine that Karen belongs to the school category.
-
-### Trial 4: Check Minimum Supply Days Under Normal Rationing
-
-**Query:**
-
-```prolog
-?- enough_days(embakasi, 3, 0).
-```
-
-**Expected Output:**
-
-```prolog
-true.
-```
-
-**Explanation:**
-
-Embakasi is a residential zone.
-
-Under normal rationing, residential zones require at least three supply days per week.
-
-Since the allocated three days satisfy the requirement, Prolog returns true.
-
-### Trial 5: Check Minimum Supply Days During a Shortage
-
-**Query:**
-
-```prolog
-?- enough_days(embakasi, 2, 1).
-```
-
-**Expected Output:**
-
-```prolog
-true.
-```
-
-**Explanation:**
-
-During a water shortage, residential zones require at least two supply days per week.
-
-The allocated two days satisfy the requirement.
-
-### Trial 6: Check Minimum Supply Days During Severe Shortage
-
-**Query:**
-
-```prolog
-?- enough_days(embakasi, 1, 2).
-```
-
-**Expected Output:**
-
-```prolog
-true.
-```
-
-**Explanation:**
-
-During severe shortage conditions, residential zones require at least one supply day per week.
-
-The system confirms that the allocation satisfies the minimum requirement.
-
-### Trial 7: Test an Invalid Supply Allocation
-
-**Query:**
-
-```prolog
-?- enough_days(embakasi, 2, 0).
-```
-
-**Expected Output:**
-
-```prolog
-false.
-```
-
-**Explanation:**
-
-Embakasi is a residential zone and requires at least three supply days under normal rationing.
-
-An allocation of two days violates the minimum supply requirement.
-
-Therefore, Prolog returns false.
-
-### Trial 8: Check Available Water Capacity
-
-**Query:**
-
-```prolog
-?- within_capacity(900).
-```
-
-**Expected Output:**
-
-```prolog
-true.
-```
-
-**Explanation:**
-
-The available daily capacity is 1,000 cubic metres.
-
-A total demand of 900 cubic metres is within the available capacity.
-
-### Trial 9: Test Water Capacity Exceeding the Limit
-
-**Query:**
-
-```prolog
-?- within_capacity(1200).
-```
-
-**Expected Output:**
-
-```prolog
-false.
-```
-
-**Explanation:**
-
-A demand of 1,200 cubic metres exceeds the available capacity of 1,000 cubic metres.
-
-The system rejects this allocation because it violates the daily capacity constraint.
-
-### Trial 10: Identify Shared Pipeline Conflicts
-
-**Query:**
-
-```prolog
-?- pipeline_conflict(embakasi, kibera).
-```
-
-**Expected Output:**
-
-```prolog
-true.
-```
-
-**Explanation:**
-
-Embakasi and Kibera share the same pipeline.
-
-The system identifies a conflict because the two zones cannot receive water simultaneously.
-
-### Trial 11: Check Whether Two Zones Can Receive Water Together
-
-**Query:**
-
-```prolog
-?- can_supply_together(embakasi, kibera).
-```
-
-**Expected Output:**
-
-```prolog
-false.
-```
-
-**Explanation:**
-
-Since Embakasi and Kibera share a pipeline, they cannot receive water simultaneously.
-
-The system therefore returns false.
-
-### Trial 12: Check Two Zones Without a Shared Pipeline
-
-**Query:**
-
-```prolog
-?- can_supply_together(embakasi, roysambu).
-```
-
-**Expected Output:**
-
-```prolog
-true.
-```
-
-**Explanation:**
-
-There is no recorded shared-pipeline relationship between Embakasi and Roysambu.
-
-Therefore, the pipeline restriction does not prevent them from receiving water together.
-
-This result only confirms pipeline compatibility; daily water capacity must still be checked separately.
-
----
-
-# 10. Testing and Evaluation
-
-The system can be evaluated using different rationing scenarios.
-
-| Test Scenario | Input | Expected Result |
-|---|---|---|
-| Normal residential allocation | 3 days at Level 0 | Valid |
-| Insufficient normal allocation | 2 days at Level 0 | Invalid |
-| Residential shortage allocation | 2 days at Level 1 | Valid |
-| Severe shortage allocation | 1 day at Level 2 | Valid |
-| Hospital allocation | 7 days at Level 0 | Valid |
-| Water demand within capacity | 900 m³ | Valid |
-| Water demand above capacity | 1,200 m³ | Invalid |
-| Shared pipeline conflict | Embakasi and Kibera | Conflict detected |
-| No recorded pipeline conflict | Embakasi and Roysambu | No conflict detected |
-
-### Evaluation
-
-The test cases demonstrate that the Prolog knowledge base can:
-
-1. Identify the different categories of water zones.
-2. Determine the minimum supply requirements under different rationing levels.
-3. Reject allocations that do not satisfy minimum supply requirements.
-4. Identify water demand exceeding the available capacity.
-5. Detect conflicts between zones sharing pipelines.
-6. Distinguish between valid and invalid conditions using logical queries.
-
-The tests demonstrate individual constraint checks. A complete weekly scheduling evaluation would additionally require testing the combined constraints against an actual seven-day allocation.
-
----
-
-# 11. How to Install and Run the Project
-
-### Requirements
-
-- SWI-Prolog
-- A computer running Windows, Linux or macOS.
-- The project source file.
-
-### Step 1: Install SWI-Prolog
-
-Download and install SWI-Prolog from:
-
-https://www.swi-prolog.org/
-
-### Step 2: Clone the Repository
+Install SWI-Prolog from <https://www.swi-prolog.org/>, then:
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/The-group-xxx1-2025-B-Knowledge-Representation-and-Reasoning.git
+swipl water_rationing.pl
 ```
-
-Replace YOUR-USERNAME with the actual GitHub username.
-
-### Step 3: Open the Project
-
-Navigate to the downloaded project folder and locate the Prolog source file.
-
-The source file should have the `.pl` extension.
-
-Example:
-
-```text
-water_rationing.pl
-```
-
-### Step 4: Load the Program
-
-Open SWI-Prolog and load the source file:
 
 ```prolog
-?- consult('water_rationing.pl').
+?- scenario(1000).    % normal supply   -> schedule at level 0
+?- scenario(900).     % shortage        -> schedule at level 1
+?- scenario(800).     % severe shortage -> schedule at level 2
+?- scenario(700).     % not enough      -> no schedule
+?- why_changed.       % which levels are feasible at the current supply
 ```
 
-Alternatively:
+Each `scenario(N)` replaces the daily supply with `N` and prints a report.
+
+---
+
+## 3. The Facts (What Is True About the Estate)
 
 ```prolog
-?- [water_rationing].
+% zone(Name, Type, DailyDemand)
+zone(upper_hill, hospital,    450).
+zone(kilimani,   school,      200).
+zone(langata,    school,      150).
+zone(kasarani,   residential, 250).
+zone(embakasi,   residential, 200).
+zone(kibra,      residential, 150).
+
+shared_main(embakasi, kibra).   % fed by the same pipeline
+supply(1000).                   % cubic metres available per day
+day(1). day(2). day(3). day(4). day(5). day(6). day(7).
 ```
 
-### Step 5: Execute Queries
+---
 
-You can now execute the example queries provided in Section 9.
+## 4. Concepts Explained
 
-For example:
+Each concept below says **what it is**, **why it is used here**, and
+**where it appears in the code**.
+
+### 4.1 One fact instead of four: `zone/3`
+
+The original stored one zone across several facts:
 
 ```prolog
-?- enough_days(embakasi, 3, 0).
+zone(upper_hill).
+hospital(upper_hill).
+demand(upper_hill, 300).
 ```
 
-SWI-Prolog should return:
+This version keeps everything about a zone in **one fact**:
 
 ```prolog
-true.
+zone(upper_hill, hospital, 450).
+```
+
+**Why:** to add a zone you write one line instead of three, and you cannot
+forget one of them. The number after the predicate name (`zone/3`) is the
+**arity**, meaning how many arguments it takes. Prolog treats `zone/1` and
+`zone/3` as completely different predicates.
+
+You can still ask any question by leaving a slot as a variable (a name that
+starts with a capital letter). Prolog fills it in by **unification**, which
+means matching the pattern against the facts:
+
+```prolog
+?- zone(kilimani, Type, Demand).
+Type = school,
+Demand = 200.
+
+?- zone(Name, hospital, _).        % _ means "I don't care about this one"
+Name = upper_hill.
+```
+
+### 4.2 Dynamic facts: `:- dynamic supply/1`
+
+Normally Prolog facts are fixed once the file is loaded. This line:
+
+```prolog
+:- dynamic supply/1, zone/3.
+```
+
+says these facts **may change while the program runs**. That is how
+`scenario/1` works:
+
+```prolog
+scenario(S) :-
+    retractall(supply(_)),    % delete the old supply fact
+    assertz(supply(S)),       % add a new one
+    report.
+```
+
+**Why:** it lets you test "what if the supply drops?" without editing the file.
+
+### 4.3 Rules that run both ways: `same_main/2`
+
+A fact like `shared_main(embakasi, kibra)` only reads one direction. We want
+to treat the pair as the same regardless of order, so there are two clauses:
+
+```prolog
+same_main(A, B) :- shared_main(A, B).
+same_main(A, B) :- shared_main(B, A).
+```
+
+Prolog tries the first clause and, if more answers are wanted, the second.
+This is the same trick as `pipeline_conflict/2` in the original.
+
+### 4.4 Checking vs. generating (the big idea)
+
+Suppose you want a schedule where every zone's days satisfy several rules.
+
+**Approach A, generate and test (the original style).** Guess a schedule,
+check it, throw it away if it fails, guess again. A week has 7 days and each
+zone is on or off each day, so one zone has 2⁷ = 128 patterns. Six zones give
+128⁶, about 4.4 × 10¹² combinations. Far too many to try blindly.
+
+**Approach B, constraint programming (this version).** Describe the rules
+first and let a **solver** rule out impossible choices _before_ trying them.
+SWI-Prolog's `clpfd` library does exactly this.
+
+```prolog
+:- use_module(library(clpfd)).
+```
+
+`CLP(FD)` stands for _Constraint Logic Programming over Finite Domains_. A
+finite domain is a small set of allowed whole numbers, here 0 and 1.
+
+### 4.5 The model: seven 0/1 switches per zone
+
+For each zone we create a list of 7 **unknowns**, one per day:
+
+```
+upper_hill: [F1, F2, F3, F4, F5, F6, F7]
+1 = water supplied that day
+0 = no water that day
+```
+
+```prolog
+zone_flags(Z, Z-Flags) :-
+    length(Flags, 7),     % make a list of 7 unknowns
+    Flags ins 0..1.       % each one must be 0 or 1
+```
+
+`ins` is the CLP(FD) way of saying "each of these is in the range 0 to 1".
+The pair `Z-Flags` is just a way to attach a zone name to its list. The
+whole thing is called the **table**.
+
+Nothing has been decided yet. The unknowns are just waiting for the
+constraints.
+
+### 4.6 Constraints: `#>=`, `#=<`, `sum/3`
+
+Normal Prolog arithmetic (`>=`, `is`) needs numbers it already knows.
+CLP(FD) operators start with `#` and work **even when values are unknown**.
+They record a rule and shrink the possibilities.
+
+```prolog
+sum(Flags, #>=, Min)     % the 7 flags must add up to at least Min
+X + Y #=< 1              % X and Y cannot both be 1
+```
+
+You can try this by hand:
+
+```prolog
+?- X in 0..1, Y in 0..1, X + Y #=< 1, X #= 1.
+X = 1,
+Y = 0.
+```
+
+Prolog worked out that `Y` must be 0 without being told.
+
+### 4.7 The four constraints
+
+The original README wrote these as predicate calculus (Rules 3 to 7). Here each
+one is a Prolog predicate. The mapping:
+
+| Constraint                   | Predicate                | Original rule it implements |
+| ---------------------------- | ------------------------ | --------------------------- |
+| **C1** minimum days per week | `c1_min_days/3`          | Rules 3 and 4               |
+| **C2** no long dry spell     | `c2_no_long_dry_spell/2` | Rule 7                      |
+| **C3** daily capacity        | `c3_capacity/1`          | Rule 5                      |
+| **C4** shared pipeline       | `c4_shared_main/1`       | Rule 6                      |
+
+Rule 2 (hospitals served every day) is covered by C1, because
+`min_days(_, hospital, 7)` forces all seven flags to 1.
+
+**C1: minimum days.** Look up the zone's type, then the minimum for that
+level, then require the flags to add up to at least that number:
+
+```prolog
+c1_min_days(Level, Zone, Flags) :-
+    zone(Zone, Type, _),
+    min_days(Level, Type, Min),
+    sum(Flags, #>=, Min).
+```
+
+**C3: capacity.** For each day, add up `Demand × Flag` for every zone and
+require the total to stay within the supply. A flag of 0 contributes nothing,
+so only supplied zones count.
+
+**C4: shared pipeline.** For each pipeline pair, on every day the two flags
+add up to at most 1:
+
+```prolog
+at_most_one(X, Y) :- X + Y #=< 1.
+```
+
+This runs across both zones' lists at once with `maplist(at_most_one, FA, FB)`,
+which pairs the first flag of each, then the second, and so on.
+
+### 4.8 C2: no long dry spell, and why it wraps around
+
+C1 alone has a weakness. A residential zone with a 3-day minimum could be
+given days 1, 2, 3 and then go **four days with no water** (days 4 to 7).
+The original README spotted this as Rule 7 but never enforced it.
+
+C2 fixes it with a **sliding window**: if the longest allowed dry run is
+`Max` days, then **every window of `Max + 1` consecutive days must contain at
+least one supply day.**
+
+| Level | `max_dry` | Window checked           |
+| ----- | --------- | ------------------------ |
+| 0     | 2         | every 3 consecutive days |
+| 1     | 3         | every 4 consecutive days |
+| 2     | 6         | every 7 consecutive days |
+
+The week **repeats**, so Sunday is followed by Monday. Windows that run past
+day 7 must wrap around to day 1. That is what `mod` does:
+
+```prolog
+window(Start, Len, Idx) :-
+    Last is Start + Len - 1,
+    findall(D, ( between(Start, Last, X), D is ((X - 1) mod 7) + 1 ), Idx).
+```
+
+For example, a window of length 3 starting at day 6 covers days 6, 7 and 1:
+
+```prolog
+?- window(6, 3, Idx).
+Idx = [6, 7, 1].
+```
+
+Without wrap-around, a zone served only on days 1 to 3 would look fine even
+though it waits four days between Wednesday and the next Monday.
+
+**Why `max_dry` is relaxed with the level.** At level 2 a residential zone
+gets only **1** supply day per week. Seven days with one supply day always
+leaves a 6-day dry spell, so a stricter dry-spell limit would contradict the
+minimum-days rule and no schedule could ever exist. Both rules are relaxed
+together.
+
+### 4.9 Search: `labeling`
+
+After the constraints are posted, the unknowns are narrowed but may not all
+be decided. **Labeling** is the step where Prolog actually tries values:
+
+```prolog
+labeling([ff], AllVars)
+```
+
+`ff` means _first-fail_: try the variable with the fewest remaining options
+first. Dead ends are found sooner, so the search is much faster. If a choice
+leads to a contradiction, Prolog automatically **backtracks** (undoes it and
+tries another).
+
+The overall pattern is:
+
+```
+declare unknowns  ->  post constraints  ->  labeling (search)
+```
+
+### 4.10 Higher-order helpers: `maplist`, `findall`, `forall`, `between`
+
+These do looping, which Prolog has no `for` keyword for.
+
+| Predicate              | What it does                                           | Example in the file                 |
+| ---------------------- | ------------------------------------------------------ | ----------------------------------- |
+| `between(1, 3, X)`     | Counts X through 1, 2, 3 on backtracking               | `between(0, 2, Level)`              |
+| `maplist(P, L)`        | Calls `P` on every item of `L`                         | `maplist(zone_rules(Level), Table)` |
+| `findall(X, Goal, L)`  | Collects every `X` that satisfies `Goal` into list `L` | collecting a zone's supply days     |
+| `forall(Cond, Action)` | Does `Action` for every `Cond`                         | printing each row                   |
+
+Collecting the supply days of a zone from its flags:
+
+```prolog
+findall(D, nth1(D, Flags, 1), Days)
+```
+
+`nth1(D, Flags, 1)` finds each position `D` (counting from 1) where the flag
+is `1`. `findall` gathers those positions, for example `[3, 4, 5, 6, 7]`.
+
+### 4.11 A gotcha worth knowing: lambdas and constraints
+
+You may see `[X,Y]>>Goal` in some Prolog code. This is an anonymous predicate
+from the `yall` library. It **copies** any variable that is still unknown
+when the lambda is called. Our flags are unknowns carrying constraints, so a
+lambda would silently apply the constraint to _copies_ and the real flags
+would stay unconstrained.
+
+An earlier draft of this file did exactly that for C2, and the program ran
+without any error while ignoring the dry-spell rule. The fix is a small named
+helper:
+
+```prolog
+flag_at(Flags, I, F) :- nth1(I, Flags, F).
+```
+
+**Lesson:** when working with CLP(FD) variables, prefer ordinary named
+predicates over lambdas, and always verify the result against the rule.
+
+### 4.12 Graceful degradation: `solve/2`, backtracking and the cut
+
+```prolog
+solve(Level, Schedule) :-
+    between(0, 2, Level),
+    schedule_at(Level, Schedule),
+    !.
+```
+
+Reading it:
+
+1. `between(0, 2, Level)` proposes level 0 first.
+2. `schedule_at(Level, Schedule)` tries to build a schedule at that level.
+3. If it **fails** (the constraints are impossible), Prolog backtracks and
+   `between` proposes level 1, then level 2.
+4. The `!` (**cut**) means "commit to the first level that worked". Without it
+   Prolog would offer further levels on backtracking, giving worse schedules
+   when a better one was already found.
+
+This is the "relax the rules step by step" idea from the original README's
+Rationing Levels section, now done automatically.
+
+### 4.13 Explanations and formatted output
+
+`report/0` is an if-then-else:
+
+```prolog
+(   solve(Level, Sched)
+->  ... print the schedule and the reasons ...
+;   ... print "No feasible schedule" ...
+)
+```
+
+`format/2` prints text. A few directives used:
+
+| Directive | Meaning                 |
+| --------- | ----------------------- | -------------------------------------------------- |
+| `~w`      | Print the next argument |
+| `~n`      | New line                |
+| `~t~14    | `                       | Pad with spaces up to column 14 (aligns the table) |
+
+`explain/3` prints **why** each zone got its days, by quoting the same facts
+and rules that produced the schedule (type, required minimum, pipeline
+partner, demand). This is the _explainability_ goal from the original
+README, now implemented.
+
+---
+
+## 5. Example Runs
+
+### Run 1: Normal supply
+
+```prolog
+?- scenario(1000).
+```
+
+```
+Daily supply: 1000 cubic metres
+Schedule found at level 0 (normal rationing)
+
+  upper_hill  hospital      days [1,2,3,4,5,6,7]
+  kilimani    school        days [3,4,5,6,7]
+  langata     school        days [2,3,4,6,7]
+  kasarani    residential   days [1,2,5]
+  embakasi    residential   days [1,4,7]
+  kibra       residential   days [2,3,6]
+
+Water used per day:
+  Day 1: 900 of 1000
+  Day 2: 1000 of 1000
+  Day 3: 950 of 1000
+  Day 4: 1000 of 1000
+  Day 5: 900 of 1000
+  Day 6: 950 of 1000
+  Day 7: 1000 of 1000
+```
+
+How to read it:
+
+- `upper_hill` (hospital) gets all 7 days.
+- `embakasi` (1, 4, 7) and `kibra` (2, 3, 6) **never share a day**, because they
+  share a pipeline.
+- No residential zone waits more than 2 days in a row, including across the
+  Sunday-to-Monday wrap.
+- No day goes above 1000.
+
+The exact schedule may differ in another SWI-Prolog version. Many valid
+schedules exist, and the solver returns the first one it finds. What must
+always hold is that all constraints are satisfied.
+
+### Run 2: A shortage
+
+```prolog
+?- scenario(900).
+```
+
+```
+Schedule found at level 1 (shortage)
+```
+
+At 900, no level-0 schedule fits, so `solve/2` automatically falls back to
+level 1. Schools drop to 4 days and residential zones to 2.
+
+### Run 3: Severe shortage
+
+```prolog
+?- scenario(800).
+```
+
+```
+Schedule found at level 2 (severe shortage)
+```
+
+Each residential zone gets a single day, and the hospital still gets all 7.
+
+### Run 4: Not enough water
+
+```prolog
+?- scenario(700).
+```
+
+```
+No feasible schedule even at level 2.
+Request extra supply or use bowsers.
+```
+
+The hospital takes 450 every day, leaving only 250. That is enough for just
+one other zone per day (the smallest zone needs 150, and two zones never fit
+together). Level 2 still needs 9 zone-days (3 + 3 for the schools and 1 + 1 + 1
+for the residential zones), but a week has only 7 days. The program says so
+instead of printing a bad schedule.
+
+### Run 5: Which levels are feasible?
+
+```prolog
+?- scenario(800), why_changed.
+```
+
+```
+Supply = 800. Checking each level:
+  Level 0: NO schedule (rules too strict for this supply)
+  Level 1: NO schedule (rules too strict for this supply)
+  Level 2: schedule exists
 ```
 
 ---
 
-# 12. Advantages of the Approach
+## 6. Testing Scenarios
 
-The Prolog-based approach offers several advantages.
+| Test                 | Command                       | Expected result                             |
+| -------------------- | ----------------------------- | ------------------------------------------- |
+| Normal supply        | `scenario(1000).`             | Schedule at level 0                         |
+| Supply drops         | `scenario(900).`              | Schedule at level 1                         |
+| Severe shortage      | `scenario(800).`              | Schedule at level 2                         |
+| Insufficient supply  | `scenario(700).`              | "No feasible schedule"                      |
+| Hospital protected   | any successful scenario       | `upper_hill` has all 7 days                 |
+| Pipeline respected   | any successful scenario       | `embakasi` and `kibra` never share a day    |
+| Capacity respected   | any successful scenario       | Every "Water used per day" line is ≤ supply |
+| Feasibility by level | `scenario(800), why_changed.` | Only level 2 feasible                       |
 
-**1. Declarative Knowledge Representation**
+**Change test (no rule edits needed).** Because the data is separate from the
+rules, you can change a zone and re-run:
 
-The system represents knowledge using facts and rules rather than requiring every decision to be manually programmed as a sequence of instructions.
+```prolog
+?- retract(zone(kasarani, residential, 250)),
+   assertz(zone(kasarani, residential, 400)),
+   scenario(1000).
+```
 
-**2. Consistency**
-
-The same logical rules are applied whenever a query is executed, reducing arbitrary allocation decisions.
-
-**3. Flexibility**
-
-Rationing requirements can be modified by changing the facts and rules in the knowledge base.
-
-**4. Priority Protection**
-
-Hospitals maintain their seven-day supply requirement across all three rationing levels.
-
-**5. Explainability**
-
-The system uses identifiable facts and rules, making it easier to understand why a particular condition succeeds or fails.
-
-**6. Reusability**
-
-The knowledge base can be adapted to other estates or towns by changing the zone information, demand values and available capacity.
+A new schedule is produced without touching any constraint. With the larger
+demand, level 0 no longer fits within 1000, so the solver falls back to
+level 1 on its own.
 
 ---
 
-# 13. Limitations and Future Improvements
+## 7. How the Pieces Fit Together
 
-Although the system demonstrates the application of Knowledge Representation and Reasoning, several improvements can be introduced.
+```
+ FACTS                zone/3, shared_main/2, supply/1, day/1
+   │
+ RULES                min_days/3, max_dry/2, same_main/2
+   │
+ CONSTRAINTS          c1_min_days, c2_no_long_dry_spell,
+   │                  c3_capacity, c4_shared_main      (CLP(FD))
+   │
+ REASONING            make_table -> schedule_at (labeling) -> solve (levels)
+   │
+ REPORTING            report, explain, why_changed, scenario
+```
 
-### Current Limitations
-
-- The water demand values are illustrative rather than actual measured utility data.
-- The current implementation defines individual constraints but does not yet integrate them into a complete automatic weekly schedule generator.
-- Water pressure and pipeline flow rates are not modelled.
-- Leakage and unexpected infrastructure failures are not considered.
-- The current model uses a fixed weekly rationing cycle.
-
-### Future Improvements
-
-1. Implement an automatic weekly scheduling algorithm using Prolog constraint-solving capabilities.
-2. Integrate real water consumption and utility supply data.
-3. Introduce dynamic scheduling when water availability changes.
-4. Develop a graphical interface for displaying weekly water allocation.
-5. Introduce an explanation component that identifies which constraints caused a proposed schedule to fail.
-6. Extend the system to support multiple estates and water distribution networks.
+Reading the file top to bottom follows this same order.
 
 ---
 
-# 14. Why This Project Is Relevant to Computer Science
+## 8. Limitations and Future Work
 
-This project demonstrates several important Computer Science concepts.
-
-**Artificial Intelligence:** Prolog uses logical reasoning to evaluate facts and rules.
-
-**Knowledge Representation:** Real-world information about water zones, demand and distribution is represented formally.
-
-**Constraint Satisfaction Problems:** Water allocation involves finding solutions that satisfy several conditions simultaneously.
-
-**Declarative Programming:** The system describes the conditions that must hold rather than specifying every procedural step.
-
-**Decision Support Systems:** Logical reasoning can support transparent and consistent resource allocation decisions.
-
-**Responsible Computing:** The system considers fairness and priority when distributing a limited public resource.
+- Demands and supply are illustrative, not measured utility data.
+- Water pressure, leakage and storage are not modelled.
+- The solver returns the **first** valid schedule, not the _fairest_ one.
+  Optimising fairness (for example, spreading supply days evenly) could be
+  added with `labeling([min(Cost)], Vars)`.
+- The cycle is a fixed 7-day week.
+- Each day is all-or-nothing per zone, with no partial supply.
 
 ---
 
-# 15. Conclusion
+## 9. Glossary
 
-The Water Rationing Scheduler demonstrates how Knowledge Representation and Reasoning can be applied to a real-world challenge affecting communities in Nairobi.
-
-Through predicate calculus, the problem is represented using formal logical expressions that describe the relationships, priorities and constraints involved in water distribution.
-
-Prolog provides an implementation environment where these facts and rules can be stored, evaluated and queried using logical inference.
-
-The different rationing levels demonstrate how allocation requirements can change when water availability decreases, while maintaining the priority given to hospitals.
-
-Overall, the project illustrates the importance of artificial intelligence, declarative programming and constraint-based reasoning in developing explainable solutions to resource allocation problems.
-
-**The ultimate goal is to demonstrate how computer science can contribute to fairer, more transparent and more reliable access to essential resources such as water.**
-
----
-
-## 16. Project Information
-
-| Item | Details |
-|---|---|
-| Project Name | Water Rationing Scheduler |
-| Group | The-group-xxx1-2025-B |
-| Unit | Knowledge Representation and Reasoning |
-| Programming Language | Prolog |
-| Implementation Environment | SWI-Prolog |
-| File Extension | `.pl` |
-| Main Concepts | Predicate Calculus, Logic Programming, Constraint Satisfaction |
-| Application Area | Water Resource Management |
-| Location | Nairobi, Kenya |
-
----
-
-**Developed as an academic project for Knowledge Representation and Reasoning.**
+| Term                       | Plain-English meaning                                        |
+| -------------------------- | ------------------------------------------------------------ |
+| **Fact**                   | Something stated to be true, e.g. `supply(1000).`            |
+| **Rule**                   | "This is true if those are true", written with `:-`          |
+| **Predicate / arity**      | A relation name and its argument count, e.g. `zone/3`        |
+| **Variable**               | A name starting with a capital letter that Prolog fills in   |
+| **Unification**            | Matching a pattern against a fact to bind variables          |
+| **Backtracking**           | Undoing a choice and trying another when something fails     |
+| **Cut (`!`)**              | Commit to the choices made so far, with no more backtracking |
+| **Dynamic predicate**      | Facts that can be added or removed while running             |
+| **CLP(FD)**                | Library for constraints over whole numbers                   |
+| **Domain**                 | The set of values a variable may take, e.g. `0..1`           |
+| **Constraint**             | A rule on unknowns, e.g. `X + Y #=< 1`                       |
+| **Labeling**               | Trying actual values after constraints are in place          |
+| **Cyclic / wrap-around**   | Treating Sunday as followed by Monday                        |
+| **Degradation (relaxing)** | Loosening requirements when the full rules can't be met      |
